@@ -1,0 +1,251 @@
+============================================
+
+Comandos usados practica 1
+
+============================================
+
+
+sudo dnf install -y perl perl-Net-SSLeay openssl perl-IO-Tty perl-Encode-Detect wget
+wget https://github.com/webmin/webmin/releases/download/2.610/webmin-2.610-1.noarch.rpm
+sudo dnf install -y ./webmin-*.rpm
+sudo systemctl status webmin
+htop
+sudo dnf rm htop
+ls
+cd Escritorio/
+ls
+cat hola.txt
+ls
+
+============================================
+
+Comandos usados practica 2
+
+============================================
+
+sudo dnf install -y dnf-plugins-core
+sudo dnf config-manager --add-repo https://rpm.releases.hashicorp.com/RHEL/hashicorp.repo
+sudo dnf -y install terraform
+
+terraform -v
+
+ssh-keygen -t ed25519 
+cat ~/.ssh/id_ed25519.pub
+    ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFCTLgMYCXmNcKjedLR4J+TMnMaMlsDTwDN9MOemZMn3 mdiaz-20251410@dc1
+
+mkdir terraform-do
+cd terraform-do
+
+sudo nano main.tf
+
+(colocar en el archivo:)
+terraform {
+  required_providers {
+    digitalocean = {
+      source  = "digitalocean/digitalocean"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "digitalocean" {
+  token = var.do_token
+}
+
+resource "digitalocean_droplet" "OS3vm" {
+  image  = "ubuntu-22-04-x64"
+  name   = "OS3vm"
+  region = "nyc1"
+  size   = "s-1vcpu-1gb"
+
+  ssh_keys = [var.ssh_key_id]
+}
+
+
+sudo nano variables.tf
+(poner en el archivo:)
+
+variable "do_token" {
+  description = "API token de DigitalOcean"
+  type        = string
+}
+
+variable "ssh_key_name" {
+  description = "Nombre de la llave SSH registrada en DigitalOcean"
+  type        = string
+}
+
+variable "ssh_key_id" {
+  description = "ID de la llave SSH registrada en DigitalOcean"
+  type        = string
+}
+
+
+doctl compute ssh-key list
+
+sudo nano terraform.tfvars
+(poner en el archivo:)
+
+do_token     = "dop_v1_a77ea7144ab0553d829d8ad0925e440feab5c40b303e665c5551d146399f8650"
+ssh_key_name = "VM_linux"
+ssh_key_id   = ""
+
+
+
+terraform init
+terraform plan
+terraform apply -auto-approve
+
+ssh root@IP_PUBLICA
+
+============================================
+
+Comandos usados practica 3
+
+============================================
+
+-------------------------------------------------------------------------------
+[En el ansible controller (VM oracle linux)]
+
+sudo dnf install -y ansible python3-pip sshpass
+ansible --version
+
+sudo useradd ansible
+sudo passwd ansible
+sudo usermod -aG wheel ansible
+
+sudo nano /etc/sudoers.d/ansible
+   ansible ALL=(ALL) NOPASSWD: ALL
+
+sudo -i -u ansible
+ssh-keygen -t rsa -b 4096 -f ~/.ssh/id_rsa -N ""
+
+-------------------------------------------------------------------------------------
+
+[En el ansible1 (VM ubuntu en Digital Ocean)]
+
+sudo useradd ansible
+sudo passwd ansible
+sudo usermod -aG sudo ansible
+echo "ansible ALL=(ALL) NOPASSWD: ALL" | sudo tee /etc/sudoers.d/ansible
+
+-------------------------------------------------------------------------------------
+
+[En el ansible controller (VM oracle linux)]
+
+ssh-copy-id ansible@104.236.13.35
+ssh ansible@ssh ansible@IP_DE_LA_VM_LINUX
+exit
+
+-------------------------------------------------------------------------------------
+
+[En el ansible2 (VM windows 10)]
+
+(En powershell como admin)
+
+winrm quickconfig -force
+winrm set winrm/config/service/auth '@{Basic="true"}'
+winrm set winrm/config/service '@{AllowUnencrypted="true"}'
+
+
+New-NetFirewallRule -Name "WinRM_HTTP" -DisplayName "WinRM HTTP" -Protocol TCP -LocalPort 5985 -Action Allow
+
+Set-NetConnectionProfile -Name "Red 2" -NetworkCategory Private
+
+Enable-NetFirewallRule -DisplayGroup "Compartir archivos e impresoras"
+
+Set-ExecutionPolicy RemoteSigned -Force
+winrm quickconfig
+
+-------------------------------------------------------------------------------------
+
+[En el ansible controller (VM oracle linux)]
+
+sudo pip3 install pywinrm
+sudo pip3 install pywinrm[credssp]
+sudo pip3 install requests-ntlm
+
+sudo nano /etc/ansible/hosts
+
+    [linux]
+    linux1 ansible_host=104.236.13.35 ansible_user=ansible ansible_ssh_private_key_file=/home/ansible/.ssh/id_rsa
+
+    [win]
+    windows1 ansible_host=10.0.0.226 ansible_user=ansible ansible_password="yaroa1234" ansible_connection=winrm ansible_winrm_transport=basic    ansible_winrm_server_cert_validation=ignore
+
+
+ansible linux -m ping
+ansible win -m win_ping
+
+
+============================================
+
+Comandos usados practica 4
+
+============================================
+
+ansible win -m win_copy -a "src='C:/Users/ansible/Desktop/archivo.txt' dest='C:/Users/ansible/Downloads/archivo.txt' remote_src=yes"
+
+ansible linux -m reboot --become
+
+
+============================================
+
+Comandos usados practica 5
+
+============================================
+
+sudo nano install_notepadpp.yml
+
+(dentro del archivo, poner:)
+
+---
+- name: Instalar Notepad++ en Windows
+  hosts: win
+  become: no
+  tasks:
+
+    - name: Descargar instalador de Notepad++
+      win_get_url:
+        url: https://download.notepad-plus-plus.org/repository/8.x/8.6.4/npp.8.6.4.Installer.x64.exe
+        dest: C:\Users\ansible\Downloads\npp_installer.exe
+
+    - name: Instalar Notepad++ silenciosamente
+      win_package:
+        path: C:\Users\ansible\Downloads\npp_installer.exe
+        arguments: /S
+        state: present
+
+
+
+ansible-playbook install_notepadpp.yml
+
+sudo nano install_nginx.yml
+
+(dentro del archivo, poner:)
+
+---
+- name: Instalar y activar NGINX en Linux
+  hosts: linux
+  become: yes
+  tasks:
+
+    - name: Instalar NGINX
+      apt:
+        name: nginx
+        state: present
+        update_cache: yes
+
+    - name: Iniciar servicio NGINX
+      service:
+        name: nginx
+        state: started
+        enabled: yes
+
+
+ansible-playbook install_nginx.yml
+
+
+
+
+
